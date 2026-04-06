@@ -1,0 +1,44 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user progress, inventory, and currency.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "trophies": { "type": "number", "description": "Currency for characters" },
+        "coins": { "type": "number", "description": "In-game currency" },
+        "unlockedLevels": { "type": "number" },
+        "inventory": { 
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "characterId": { "type": "string" }
+      },
+      "required": ["uid", "trophies", "unlockedLevels"]
+    },
+    "LevelScore": {
+      "title": "Level Score",
+      "description": "Best times and scores for each level.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "levelId": { "type": "number" },
+        "bestTime": { "type": "number" },
+        "collectedTrophies": { "type": "boolean" }
+      },
+      "required": ["userId", "levelId", "bestTime"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile data"
+    },
+    "/scores/{scoreId}": {
+      "schema": "LevelScore",
+      "description": "Global level scores"
+    }
+  }
+}

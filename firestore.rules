@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (auth.uid)
+    // Fields:
+    //   - uid: string (required)
+    //   - displayName: string (optional)
+    //   - trophies: number (required, >= 0)
+    //   - coins: number (required, >= 0)
+    //   - unlockedLevels: number (required, 1-20)
+    //   - inventory: list of strings (required)
+    //   - characterId: string (optional)
+    //
+    // Collection: scores
+    // Document ID: scoreId
+    // Fields:
+    //   - userId: string (required)
+    //   - levelId: number (required)
+    //   - bestTime: number (required)
+    //   - collectedTrophies: bool (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'trophies', 'unlockedLevels', 'inventory', 'coins']) &&
+             data.uid is string &&
+             data.trophies is number && data.trophies >= 0 &&
+             data.coins is number && data.coins >= 0 &&
+             data.unlockedLevels is number && data.unlockedLevels >= 1 &&
+             data.inventory is list &&
+             data.keys().hasOnly(['uid', 'displayName', 'trophies', 'coins', 'unlockedLevels', 'inventory', 'characterId']);
+    }
+
+    function isValidScore(data) {
+      return data.keys().hasAll(['userId', 'levelId', 'bestTime', 'collectedTrophies']) &&
+             data.userId == request.auth.uid &&
+             data.levelId is number &&
+             data.bestTime is number &&
+             data.collectedTrophies is bool;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+    }
+
+    match /scores/{scoreId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidScore(request.resource.data);
+      allow update: if isAuthenticated() && isValidScore(request.resource.data) && resource.data.userId == request.auth.uid;
+    }
+
+    match /test/connection {
+      allow read: if true;
+    }
+  }
+}
