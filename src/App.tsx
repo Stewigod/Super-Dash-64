@@ -8,6 +8,7 @@ import { SHOP_ITEMS, CHARACTERS, TOTAL_LEVELS, generateLevel } from './constants
 import { GameCanvas } from './components/GameCanvas';
 import { useGameLoop } from './useGameLoop';
 import confetti from 'canvas-confetti';
+import { io, Socket } from 'socket.io-client';
 
 const Cloud = ({ className }: { className?: string }) => (
   <div className={`absolute pointer-events-none ${className}`}>
@@ -50,7 +51,58 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [volume, setVolume] = useState(0.5);
   const [isMuted, setIsMuted] = useState(false);
+  const [otherPlayers, setOtherPlayers] = useState<Record<string, any>>({});
+  const [isMultiplayer, setIsMultiplayer] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const socketRef = useRef<Socket | null>(null);
+
+  useEffect(() => {
+    if (isMultiplayer && profile) {
+      const socket = io();
+      socketRef.current = socket;
+
+      socket.on('connect', () => {
+        socket.emit('join', {
+          displayName: profile.displayName,
+          color: CHARACTERS.find(c => c.id === profile.characterId)?.color || '#ff0000',
+          x: 50,
+          y: 450
+        });
+      });
+
+      socket.on('currentPlayers', (players) => {
+        const others = { ...players };
+        delete others[socket.id!];
+        setOtherPlayers(others);
+      });
+
+      socket.on('playerJoined', (player) => {
+        setOtherPlayers(prev => ({ ...prev, [player.id]: player }));
+      });
+
+      socket.on('playerMoved', (player) => {
+        setOtherPlayers(prev => ({ ...prev, [player.id]: player }));
+      });
+
+      socket.on('playerLeft', (id) => {
+        setOtherPlayers(prev => {
+          const newPlayers = { ...prev };
+          delete newPlayers[id];
+          return newPlayers;
+        });
+      });
+
+      return () => {
+        socket.disconnect();
+      };
+    } else {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+      setOtherPlayers({});
+    }
+  }, [isMultiplayer, profile]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -110,6 +162,16 @@ export default function App() {
   const levelData = generateLevel(currentLevelId);
   const { state, reset } = useGameLoop(levelData, profile?.inventory || []);
 
+  // Emit position updates
+  useEffect(() => {
+    if (isMultiplayer && socketRef.current && view === 'game') {
+      socketRef.current.emit('updatePosition', {
+        x: state.x,
+        y: state.y
+      });
+    }
+  }, [state.x, state.y, isMultiplayer, view]);
+
   const startTime = useRef(Date.now());
   useEffect(() => {
     if (view === 'game') startTime.current = Date.now();
@@ -166,7 +228,7 @@ export default function App() {
 
   const handleLogin = () => signInWithPopup(auth, googleProvider);
 
-  if (loading) return <div className="h-screen flex items-center justify-center bg-[#5c94fc] text-white">Loading...</div>;
+  if (loading) return <div className="h-screen flex items-center justify-center bg-[#5c94fc] text-white">Cargando...</div>;
 
   if (!user) return (
     <div className="h-screen flex flex-col items-center justify-center bg-[#5c94fc] text-white p-4 relative overflow-hidden">
@@ -182,7 +244,7 @@ export default function App() {
         onClick={handleLogin}
         className="flex items-center gap-3 bg-white text-black px-8 py-4 rounded-full font-bold text-xl hover:scale-105 transition-transform"
       >
-        <LogIn /> Login with Google
+        <LogIn /> Iniciar sesión con Google
       </button>
     </div>
   );
@@ -228,19 +290,20 @@ export default function App() {
 
             <div className="text-center">
               <h1 className="text-7xl font-black tracking-tighter mb-2">SUPER DASH <span className="text-red-500">64</span></h1>
-              <p className="text-gray-500 font-mono uppercase tracking-widest">Advanced Platformer Engine v1.0</p>
+              <p className="text-gray-500 font-mono uppercase tracking-widest">Motor de Plataformas Avanzado v1.0</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-2xl">
-              <MenuButton icon={<Play />} label="Solo Mode" onClick={() => { setView('levels'); audioRef.current?.play().catch(() => {}); }} color="bg-red-500" />
-              <MenuButton icon={<Users />} label="Leaderboard" onClick={() => setView('leaderboard')} color="bg-blue-500" />
-              <MenuButton icon={<Package />} label="Inventory" onClick={() => setView('inventory')} color="bg-green-500" />
-              <MenuButton icon={<ShoppingBag />} label="Shop" onClick={() => setView('shop')} color="bg-yellow-500" />
+              <MenuButton icon={<Play />} label="Modo Solitario" onClick={() => { setIsMultiplayer(false); setView('levels'); audioRef.current?.play().catch(() => {}); }} color="bg-red-500" />
+              <MenuButton icon={<Users />} label="Multijugador" onClick={() => { setIsMultiplayer(true); setView('levels'); audioRef.current?.play().catch(() => {}); }} color="bg-purple-500" />
+              <MenuButton icon={<Trophy />} label="Tabla de Posiciones" onClick={() => setView('leaderboard')} color="bg-blue-500" />
+              <MenuButton icon={<Package />} label="Inventario" onClick={() => setView('inventory')} color="bg-green-500" />
+              <MenuButton icon={<ShoppingBag />} label="Tienda" onClick={() => setView('shop')} color="bg-yellow-500" />
             </div>
 
             <div className="flex gap-8 mt-8">
-              <Stat icon={<Trophy className="text-yellow-500" />} value={profile?.trophies || 0} label="Trophies" />
-              <Stat icon={<Zap className="text-blue-500" />} value={profile?.coins || 0} label="Coins" />
+              <Stat icon={<Trophy className="text-yellow-500" />} value={profile?.trophies || 0} label="Trofeos" />
+              <Stat icon={<Zap className="text-blue-500" />} value={profile?.coins || 0} label="Monedas" />
             </div>
           </motion.div>
         )}
@@ -253,15 +316,15 @@ export default function App() {
           >
             <div className="w-full max-w-md bg-white/5 p-8 rounded-3xl border border-white/10">
               <button onClick={() => setView('menu')} className="flex items-center gap-2 text-gray-400 hover:text-white mb-8">
-                <ChevronLeft /> Back to Menu
+                <ChevronLeft /> Volver al Menú
               </button>
-              <h2 className="text-4xl font-black mb-8">Settings</h2>
+              <h2 className="text-4xl font-black mb-8">Configuración</h2>
               
               <div className="space-y-8">
                 <div className="space-y-4">
                   <div className="flex justify-between items-center">
                     <label className="font-bold flex items-center gap-2">
-                      <Volume2 size={20} /> Music Volume
+                      <Volume2 size={20} /> Volumen de la Música
                     </label>
                     <span className="font-mono text-blue-400">{Math.round(volume * 100)}%</span>
                   </div>
@@ -277,10 +340,10 @@ export default function App() {
                 </div>
 
                 <div className="pt-8 border-t border-white/10">
-                  <h3 className="text-red-500 font-bold mb-4 uppercase text-xs tracking-widest">Danger Zone</h3>
+                  <h3 className="text-red-500 font-bold mb-4 uppercase text-xs tracking-widest">Zona de Peligro</h3>
                   <button 
                     onClick={() => {
-                      if (confirm('Are you sure you want to reset all progress? This cannot be undone.')) {
+                      if (confirm('¿Estás seguro de que quieres reiniciar todo el progreso? Esto no se puede deshacer.')) {
                         const userRef = doc(db, 'users', profile!.uid);
                         setDoc(userRef, {
                           ...profile,
@@ -293,7 +356,7 @@ export default function App() {
                     }}
                     className="w-full flex items-center justify-center gap-2 bg-red-500/10 text-red-500 p-4 rounded-xl font-bold hover:bg-red-500 hover:text-white transition-all"
                   >
-                    <RefreshCcw size={20} /> Reset Game Progress
+                    <RefreshCcw size={20} /> Reiniciar Progreso del Juego
                   </button>
                 </div>
               </div>
@@ -309,9 +372,9 @@ export default function App() {
           >
             <div className="w-full max-w-2xl">
               <button onClick={() => setView('menu')} className="flex items-center gap-2 text-gray-400 hover:text-white mb-8">
-                <ChevronLeft /> Back to Menu
+                <ChevronLeft /> Volver al Menú
               </button>
-              <h2 className="text-4xl font-black mb-8">Global Leaderboard</h2>
+              <h2 className="text-4xl font-black mb-8">Tabla de Posiciones Global</h2>
               <div className="flex gap-2 mb-4 overflow-x-auto pb-2">
                 {Array.from({ length: TOTAL_LEVELS }).map((_, i) => (
                   <button 
@@ -319,7 +382,7 @@ export default function App() {
                     onClick={() => setCurrentLevelId(i + 1)}
                     className={`px-4 py-2 rounded-lg font-bold ${currentLevelId === i + 1 ? 'bg-blue-500' : 'bg-white/10'}`}
                   >
-                    Lvl {i + 1}
+                    Niv {i + 1}
                   </button>
                 ))}
               </div>
@@ -327,9 +390,9 @@ export default function App() {
                 <table className="w-full text-left">
                   <thead className="bg-white/10">
                     <tr>
-                      <th className="p-4">Rank</th>
-                      <th className="p-4">Player</th>
-                      <th className="p-4">Time</th>
+                      <th className="p-4">Rango</th>
+                      <th className="p-4">Jugador</th>
+                      <th className="p-4">Tiempo</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -342,7 +405,7 @@ export default function App() {
                     ))}
                     {scores.length === 0 && (
                       <tr>
-                        <td colSpan={3} className="p-8 text-center text-gray-500 italic">No scores yet for this level.</td>
+                        <td colSpan={3} className="p-8 text-center text-gray-500 italic">Aún no hay puntajes para este nivel.</td>
                       </tr>
                     )}
                   </tbody>
@@ -359,9 +422,9 @@ export default function App() {
             className="h-full p-8 flex flex-col"
           >
             <button onClick={() => setView('menu')} className="flex items-center gap-2 text-gray-400 hover:text-white mb-8">
-              <ChevronLeft /> Back to Menu
+              <ChevronLeft /> Volver al Menú
             </button>
-            <h2 className="text-4xl font-black mb-8">Select Level</h2>
+            <h2 className="text-4xl font-black mb-8">Seleccionar Nivel</h2>
             <div className="grid grid-cols-4 md:grid-cols-5 gap-4 overflow-y-auto pr-4">
               {Array.from({ length: TOTAL_LEVELS }).map((_, i) => {
                 const id = i + 1;
@@ -400,17 +463,17 @@ export default function App() {
                 />
               </div>
               <div className="flex justify-between mt-1 text-[10px] font-mono uppercase tracking-widest text-gray-500">
-                <span>Start</span>
-                <span>Level Progress</span>
-                <span>Goal</span>
+                <span>Inicio</span>
+                <span>Progreso del Nivel</span>
+                <span>Meta</span>
               </div>
             </div>
 
             <div className="absolute top-8 left-8 flex items-center gap-8">
               <button onClick={() => setView('levels')} className="text-gray-400 hover:text-white flex items-center gap-2">
-                <ChevronLeft /> Exit
+                <ChevronLeft /> Salir
               </button>
-              <div className="font-mono text-xl">Level {currentLevelId}</div>
+              <div className="font-mono text-xl">Nivel {currentLevelId}</div>
             </div>
 
             <div className="w-full max-w-4xl aspect-[4/3] relative">
@@ -418,30 +481,31 @@ export default function App() {
                 level={levelData} 
                 state={state} 
                 characterColor={CHARACTERS.find(c => c.id === profile?.characterId)?.color || '#ff0000'} 
+                otherPlayers={otherPlayers}
               />
               
               {state.isDead && (
                 <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center gap-4 rounded-xl">
-                  <h3 className="text-4xl font-black text-red-500">WASTED</h3>
+                  <h3 className="text-4xl font-black text-red-500">ELIMINADO</h3>
                   <button onClick={reset} className="bg-white text-black px-8 py-3 rounded-full font-bold hover:scale-105 transition-transform">
-                    Try Again
+                    Intentar de Nuevo
                   </button>
                 </div>
               )}
 
               {state.finished && (
                 <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center gap-4 rounded-xl">
-                  <h3 className="text-4xl font-black text-green-500">LEVEL COMPLETE!</h3>
-                  <p className="text-xl">Time: {((Date.now() - startTime.current) / 1000).toFixed(2)}s</p>
+                  <h3 className="text-4xl font-black text-green-500">¡NIVEL COMPLETADO!</h3>
+                  <p className="text-xl">Tiempo: {((Date.now() - startTime.current) / 1000).toFixed(2)}s</p>
                   <div className="flex items-center gap-2 text-2xl font-black text-yellow-500">
-                    <Trophy /> +{Math.max(5, Math.min(25, 25 - Math.floor((((Date.now() - startTime.current) / 1000) - 60) / 30 * 20)))} Trophies
+                    <Trophy /> +{Math.max(5, Math.min(25, 25 - Math.floor((((Date.now() - startTime.current) / 1000) - 60) / 30 * 20)))} Trofeos
                   </div>
                 </div>
               )}
             </div>
 
             <div className="mt-8 text-gray-500 font-mono text-sm">
-              WASD / Arrows to Move • Space to Jump
+              WASD / Flechas para Moverse • Espacio para Saltar
             </div>
           </motion.div>
         )}
@@ -485,13 +549,13 @@ function Stat({ icon, value, label }: any) {
 function ShopView({ profile, onBack }: any) {
   const handlePurchase = async (item: any) => {
     // Simulate Google Pay
-    const confirmed = window.confirm(`Purchase ${item.name} for $${item.price.toFixed(2)} via Google Pay?`);
+    const confirmed = window.confirm(`¿Comprar ${item.name} por $${item.price.toFixed(2)} vía Google Pay?`);
     if (confirmed && profile) {
       const userRef = doc(db, 'users', profile.uid);
       await updateDoc(userRef, {
         inventory: [...profile.inventory, item.id]
       });
-      alert('Purchase successful!');
+      alert('¡Compra exitosa!');
     }
   };
 
@@ -501,10 +565,10 @@ function ShopView({ profile, onBack }: any) {
       className="h-full p-8 flex flex-col"
     >
       <button onClick={onBack} className="flex items-center gap-2 text-gray-400 hover:text-white mb-8">
-        <ChevronLeft /> Back
+        <ChevronLeft /> Volver
       </button>
       <h2 className="text-4xl font-black mb-8 flex items-center gap-4">
-        <ShoppingBag className="text-yellow-500" /> Item Shop
+        <ShoppingBag className="text-yellow-500" /> Tienda de Objetos
       </h2>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 overflow-y-auto">
         {SHOP_ITEMS.map(item => {
@@ -529,7 +593,7 @@ function ShopView({ profile, onBack }: any) {
                   owned ? 'bg-green-500/20 text-green-500 cursor-default' : 'bg-white text-black hover:bg-yellow-500'
                 }`}
               >
-                {owned ? 'OWNED' : 'BUY WITH G-PAY'}
+                {owned ? 'OBTENIDO' : 'COMPRAR CON G-PAY'}
               </button>
             </div>
           );
@@ -555,15 +619,15 @@ function InventoryView({ profile, onBack }: any) {
       className="h-full p-8 flex flex-col"
     >
       <button onClick={onBack} className="flex items-center gap-2 text-gray-400 hover:text-white mb-8">
-        <ChevronLeft /> Back
+        <ChevronLeft /> Volver
       </button>
       <h2 className="text-4xl font-black mb-8 flex items-center gap-4">
-        <Package className="text-green-500" /> Inventory
+        <Package className="text-green-500" /> Inventario
       </h2>
       
       <div className="flex flex-col gap-8">
         <section>
-          <h3 className="text-xl font-bold mb-4 text-gray-500 uppercase tracking-widest text-sm">Characters</h3>
+          <h3 className="text-xl font-bold mb-4 text-gray-500 uppercase tracking-widest text-sm">Personajes</h3>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
             {CHARACTERS.map(char => {
               const unlocked = profile?.trophies >= char.trophyCost;
@@ -590,9 +654,9 @@ function InventoryView({ profile, onBack }: any) {
         </section>
 
         <section>
-          <h3 className="text-xl font-bold mb-4 text-gray-500 uppercase tracking-widest text-sm">Active Equipment</h3>
+          <h3 className="text-xl font-bold mb-4 text-gray-500 uppercase tracking-widest text-sm">Equipamiento Activo</h3>
           <div className="flex gap-4 flex-wrap">
-            {profile?.inventory.length === 0 && <p className="text-gray-600 italic">No equipment purchased yet.</p>}
+            {profile?.inventory.length === 0 && <p className="text-gray-600 italic">Aún no has comprado equipamiento.</p>}
             {profile?.inventory.map((itemId: string) => {
               const item = SHOP_ITEMS.find(i => i.id === itemId);
               if (!item) return null;

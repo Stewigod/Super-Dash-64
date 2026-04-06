@@ -14,9 +14,10 @@ interface GameCanvasProps {
   level: LevelData;
   state: GameState;
   characterColor: string;
+  otherPlayers?: Record<string, { x: number, y: number, color: string, displayName: string }>;
 }
 
-export const GameCanvas: React.FC<GameCanvasProps> = ({ level, state, characterColor }) => {
+export const GameCanvas: React.FC<GameCanvasProps> = ({ level, state, characterColor, otherPlayers = {} }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -100,6 +101,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, state, characterC
     ctx.strokeStyle = '#fff';
     ctx.strokeRect(level.goalPos.x, level.goalPos.y, 60, 60);
 
+    // Other Players
+    Object.values(otherPlayers).forEach(p => {
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, 30, 30);
+      ctx.globalAlpha = 1.0;
+      
+      ctx.fillStyle = '#fff';
+      ctx.font = '10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.displayName, p.x + 15, p.y - 5);
+    });
+
     // Player
     ctx.fillStyle = characterColor;
     ctx.fillRect(state.x, state.y, 30, 30);
@@ -136,13 +150,21 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, state, characterC
       ctx.fillStyle = colors[state.activePowerUp];
       ctx.font = 'bold 14px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`${state.activePowerUp.toUpperCase()}: ${(state.powerUpTimer / 60).toFixed(1)}s`, 30, 45);
+      
+      const powerUpNames: Record<string, string> = {
+        [PowerUpType.SPEED]: 'VELOCIDAD',
+        [PowerUpType.JUMP]: 'SALTO',
+        [PowerUpType.INVINCIBLE]: 'INVENCIBLE',
+        [PowerUpType.NONE]: ''
+      };
+      
+      ctx.fillText(`${powerUpNames[state.activePowerUp]}: ${(state.powerUpTimer / 60).toFixed(1)}s`, 30, 45);
       ctx.save();
       ctx.translate(-camX, 0);
     }
 
     ctx.restore();
-  }, [level, state, characterColor]);
+  }, [level, state, characterColor, otherPlayers]);
 
   return (
     <canvas

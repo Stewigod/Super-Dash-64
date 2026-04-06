@@ -1,37 +1,37 @@
 export const SHOP_ITEMS = [
   {
     id: 'double_jump',
-    name: 'Double Jump Boots',
+    name: 'Botas de Doble Salto',
     price: 0.75,
-    description: 'Allows an extra jump in mid-air.',
+    description: 'Permite un salto extra en el aire.',
     icon: 'Zap'
   },
   {
     id: 'shield_aura',
-    name: 'Shield Aura',
+    name: 'Aura Protectora',
     price: 0.90,
-    description: 'Protects from one hit per level.',
+    description: 'Protege de un golpe por nivel.',
     icon: 'Shield'
   },
   {
     id: 'speed_booster',
-    name: 'Speed Booster',
+    name: 'Acelerador',
     price: 1.10,
-    description: 'Increases base movement speed.',
+    description: 'Aumenta la velocidad de movimiento base.',
     icon: 'Wind'
   },
   {
     id: 'magnet_glove',
-    name: 'Magnet Glove',
+    name: 'Guante Magnético',
     price: 1.25,
-    description: 'Attracts nearby coins and trophies.',
+    description: 'Atrae las monedas y trofeos cercanos.',
     icon: 'Magnet'
   },
   {
     id: 'golden_wing',
-    name: 'Golden Wing',
+    name: 'Ala Dorada',
     price: 1.50,
-    description: 'Slows down fall speed significantly.',
+    description: 'Reduce significativamente la velocidad de caída.',
     icon: 'Feather'
   }
 ];
@@ -39,31 +39,31 @@ export const SHOP_ITEMS = [
 export const CHARACTERS = [
   {
     id: 'mario_classic',
-    name: 'Classic Hero',
+    name: 'Héroe Clásico',
     trophyCost: 0,
     color: '#FF0000'
   },
   {
     id: 'dash_blue',
-    name: 'Blue Dasher',
+    name: 'Corredor Azul',
     trophyCost: 5,
     color: '#0000FF'
   },
   {
     id: 'neon_green',
-    name: 'Neon Runner',
+    name: 'Corredor Neón',
     trophyCost: 15,
     color: '#00FF00'
   },
   {
     id: 'shadow_ninja',
-    name: 'Shadow Ninja',
+    name: 'Ninja Sombra',
     trophyCost: 30,
     color: '#222222'
   },
   {
     id: 'golden_king',
-    name: 'Golden King',
+    name: 'Rey Dorado',
     trophyCost: 50,
     color: '#FFD700'
   }
